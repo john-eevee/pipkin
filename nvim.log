@@ -1,0 +1,1 @@
+WRN 2026-12-05T16:23:24.051 ?.2        server_start:197: Failed to start server: operation not permitted: /run/user/1000/pawlette-nvim.2.0
