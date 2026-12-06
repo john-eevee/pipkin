@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import tomllib
@@ -43,7 +44,7 @@ with open(os.environ["CALLS"], "a") as log:
         installed = {spec for call in calls for spec in call[call.index("install") + 1:]}
         self.assertEqual(installed, {f"{name}@{version}" for name, version in tools.items()})
 
-    def test_setup_links_native_tool_configs_without_installing_a_launcher(self):
+    def test_setup_links_native_tool_configs_and_workspace_command(self):
         self.setup_tools()
         self.setup_tools()
         for destination, source in {
@@ -59,12 +60,22 @@ with open(os.environ["CALLS"], "a") as log:
             target = self.config / destination
             self.assertTrue(target.is_symlink(), target)
             self.assertEqual(target.resolve(), ROOT / "config" / source)
+        executable = shutil.which("workspace", path=self.env["PATH"])
+        self.assertEqual(executable, str(self.bin / "workspace"))
+        self.assertEqual(Path(executable).resolve(), ROOT / "bin/workspace")
         self.assertFalse((self.bin / "ide").exists())
         self.assertFalse((self.home / "state/pawlette/tools.json").exists())
 
+    def test_setup_links_workspace_in_local_bin_by_default(self):
+        self.env.pop("IDE_BIN_DIR")
+        self.setup_tools()
+        target = self.home / ".local/bin/workspace"
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(target.resolve(), ROOT / "bin/workspace")
+
     def test_setup_preserves_existing_config_and_launcher(self):
         files = (self.config / "zellij/config.kdl", self.config / "mise/conf.d/pawlette.toml",
-                 self.bin / "ide")
+                 self.bin / "workspace")
         for path in files:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("existing")

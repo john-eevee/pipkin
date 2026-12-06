@@ -14,13 +14,13 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config"
 
 
-def link_config(source, target):
+def link_file(source, target):
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         target.symlink_to(source)
     except FileExistsError:
         if not target.is_symlink() or target.resolve() != source:
-            print(f"Keeping existing configuration at {target}")
+            print(f"Keeping existing path at {target}")
 
 
 def setup():
@@ -51,8 +51,10 @@ def setup():
         "fish/themes/catppuccin-mocha.theme": "fish/catppuccin-mocha.theme",
     }
     for target, source in configs.items():
-        link_config(CONFIG / source, xdg / target)
-    link_config(fragment, mise_config / "conf.d/pawlette.toml")
+        link_file(CONFIG / source, xdg / target)
+    link_file(fragment, mise_config / "conf.d/pawlette.toml")
+    bin_dir = Path(os.environ.get("IDE_BIN_DIR") or Path.home() / ".local/bin").expanduser()
+    link_file(ROOT / "bin/workspace", bin_dir / "workspace")
 
 
 try:

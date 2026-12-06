@@ -20,10 +20,10 @@ If mise asks you to trust the checkout, review `mise.toml`, run `mise trust`, an
 From the project directory, launch the workspace with:
 
 ```sh
-/path/to/pawlette/bin/workspace
+workspace
 ```
 
-Use a shell with mise activated so the bundled commands are on PATH. The layout opens five tabs with the tab bar at the top:
+Setup links `workspace` into `~/.local/bin`. Add that directory to your PATH or set `IDE_BIN_DIR` when running setup to choose another location. Use a shell with mise activated so the bundled commands are on PATH. The layout opens five tabs with the tab bar at the top:
 
 1. **Editor** with Yazi at 20%, Neovim at 60%, and Codex at 20%.
 2. **Terminals** with four shells in a 2×2 grid.

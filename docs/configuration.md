@@ -4,7 +4,7 @@
 
 ## Zellij
 
-Pawlette’s five-tab workspace uses Zellij’s tab bar at the top. Start it with `bin/workspace` from your project directory, using the path to the launcher in your Pawlette checkout.
+Pawlette’s five-tab workspace uses Zellij’s tab bar at the top. Start it with `workspace` from your project directory.
 
 ### Zellij key chords
 
