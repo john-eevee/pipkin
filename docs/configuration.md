@@ -47,7 +47,7 @@ Run `NVIM_APPNAME=pawlette/nvim nvim` to open the bundled profile. Pawlette keep
 - In Git buffers, use `Space g p` to preview a hunk, `Space g s` to stage it, `Space g r` to reset it, and `Space g b` for line blame. Use `]h` and `[h` to move between hunks.
 - With a Tree-sitter parser and text-object queries installed, use `]f` and `[f` to jump between functions or `]c` and `[c` for classes. Operators such as `yif` use the inner function as a text object.
 
-`mise run parsers` installs the JavaScript, TypeScript, TSX, Rust, TOML, Dart, YAML, and Swift Tree-sitter parsers in this profile. Parser installation needs a C compiler and network access. The status line shows `[+]` for a modified buffer.
+`mise run parsers` installs the JavaScript, TypeScript, TSX, Rust, TOML, Dart, YAML, and Swift Tree-sitter parsers in this profile. Parser installation needs a C compiler and network access. The status line shows your mode, file, Git branch, error and warning counts, and cursor position. `[+]` marks a modified buffer. Narrow panes omit the branch and file type when space is limited.
 
 Files format on save using Prettier for JavaScript, JSX, TypeScript, TSX, and YAML, Taplo for TOML, rustfmt for Rust, `dart format` for Dart, and the Swift toolchain’s formatter for Swift. Setup installs Prettier and Taplo. Rust, Dart, and Swift format through `mise x --` from the file’s directory, so make those toolchains available in your project. If Conform cannot find a configured formatter executable, it can fall back to an attached LSP that supports formatting. Run `:ConformInfo` to see the available formatters.
 

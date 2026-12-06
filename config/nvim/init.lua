@@ -3,7 +3,6 @@ vim.g.mapleader = " "
 vim.opt.number = true
 vim.opt.signcolumn = "yes"
 vim.opt.laststatus = 3
-vim.opt.statusline = "%f %m%r%= %l,%c %P"
 vim.opt.ignorecase = true
 vim.opt.smartcase = true
 vim.opt.autocomplete = true
@@ -198,5 +197,53 @@ vim.api.nvim_create_autocmd("LspAttach", {
     end,
 })
 
-vim.api.nvim_set_hl(0, "StatusLine", { fg = "#f4eaf8", bg = "#3d3049" })
+local palette = require("catppuccin.palettes").get_palette("mocha")
+vim.api.nvim_set_hl(0, "StatusLine", { fg = palette.text, bg = palette.surface0 })
+vim.api.nvim_set_hl(0, "PawletteStatusMode", { fg = palette.base, bg = palette.mauve, bold = true })
+vim.api.nvim_set_hl(0, "PawletteStatusBranch", { fg = palette.blue, bg = palette.surface0 })
+vim.api.nvim_set_hl(0, "PawletteStatusError", { fg = palette.red, bg = palette.surface0 })
+vim.api.nvim_set_hl(0, "PawletteStatusWarn", { fg = palette.yellow, bg = palette.surface0 })
+vim.api.nvim_set_hl(0, "PawletteStatusPosition", { fg = palette.base, bg = palette.blue, bold = true })
+
+local mode_names = {
+    n = "NORMAL", i = "INSERT", v = "VISUAL", V = "V-LINE", ["\22"] = "V-BLOCK",
+    s = "SELECT", S = "SELECT", ["\19"] = "SELECT", R = "REPLACE",
+    c = "COMMAND", t = "TERMINAL", r = "PROMPT", ["!"] = "SHELL",
+}
+
+function _G.PawletteStatusline()
+    local win = vim.g.statusline_winid or 0
+    local buf = vim.api.nvim_win_get_buf(win)
+    local width = vim.o.columns
+    local mode = mode_names[vim.api.nvim_get_mode().mode:sub(1, 1)] or "NORMAL"
+    local left = { "%#PawletteStatusMode# " .. mode .. " %* %(%m%r%h%w %)%<" }
+
+    local branch = vim.b[buf].gitsigns_head
+    if width >= 50 and branch and branch ~= "" then
+        local label = vim.fn.strcharpart(branch, 0, 22)
+        if label ~= branch then
+            label = label .. "…"
+        end
+        left[#left + 1] = "%#PawletteStatusBranch#" .. label:gsub("%%", "%%%%") .. "%*  "
+    end
+    left[#left + 1] = "%f"
+
+    local right = {}
+    local counts = vim.diagnostic.count(buf)
+    local errors = counts[vim.diagnostic.severity.ERROR] or 0
+    local warnings = counts[vim.diagnostic.severity.WARN] or 0
+    if errors > 0 then
+        right[#right + 1] = "%#PawletteStatusError#E:" .. errors .. "%*"
+    end
+    if warnings > 0 then
+        right[#right + 1] = "%#PawletteStatusWarn#W:" .. warnings .. "%*"
+    end
+    if width >= 60 then
+        right[#right + 1] = "%y %P"
+    end
+    right[#right + 1] = "%#PawletteStatusPosition# %l:%v %*"
+    return table.concat(left) .. " %=" .. table.concat(right, " ")
+end
+
+vim.opt.statusline = "%!v:lua.PawletteStatusline()"
 vim.api.nvim_set_hl(0, "Visual", { fg = "#fff5ff", bg = "#584365" })

@@ -90,13 +90,34 @@ local ok, err = pcall(function()
                           "rust", "toml", "dart", "yaml", "swift" }) do
         assert(formatters[ft] and #formatters[ft] > 0, "Missing formatter for " .. ft)
     end
+    local function status(width)
+        return vim.api.nvim_eval_statusline(vim.o.statusline, { maxwidth = width or 120 }).str
+    end
     vim.bo.modified = false
-    assert(not vim.api.nvim_eval_statusline(vim.o.statusline, {}).str:find("%[%+%]"),
-           "Clean file must not show the modified indicator")
+    assert(not status():find("%[%+%]"), "Clean file must not show the modified indicator")
     vim.bo.modified = true
-    assert(vim.api.nvim_eval_statusline(vim.o.statusline, {}).str:find("%[%+%]"),
-           "Modified file must show [+] in the status line")
+    assert(status():find("%[%+%]"), "Modified file must show [+] in the status line")
     vim.bo.modified = false
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "sample" })
+    vim.bo.modified = false
+    vim.b.gitsigns_head = "feat/status%line"
+    local namespace = vim.api.nvim_create_namespace("pawlette-statusline-test")
+    vim.diagnostic.set(namespace, 0, {
+        { lnum = 0, col = 0, message = "error", severity = vim.diagnostic.severity.ERROR },
+        { lnum = 0, col = 0, message = "warning", severity = vim.diagnostic.severity.WARN },
+    })
+    local line = status()
+    assert(line:find("feat/status%line", 1, true), "Show the Git branch literally")
+    assert(line:find("E:1", 1, true) and line:find("W:1", 1, true), "Show diagnostic counts")
+    local columns = vim.o.columns
+    vim.o.columns = 30
+    local narrow = status(30)
+    vim.o.columns = columns
+    assert(narrow:find("1:1", 1, true) and narrow:find("E:1", 1, true),
+           "Retain cursor location and errors in a narrow status line")
+    assert(not narrow:find("feat/status", 1, true), "Hide the branch in a narrow status line")
+    vim.b.gitsigns_head = nil
+    vim.diagnostic.reset(namespace, 0)
     assert(vim.lsp.is_enabled("dartls"), "Dart LSP should be enabled when mise is available")
     assert(vim.lsp.is_enabled("sourcekit"), "Swift LSP should be enabled when SourceKit-LSP is available")
     assert(vim.deep_equal(vim.lsp.config.sourcekit.filetypes, { "swift" }),
