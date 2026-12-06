@@ -41,9 +41,15 @@ Sessions created by older Pawlette releases can contain commands that refer to t
 
 ## Neovim
 
-Run `NVIM_APPNAME=pawlette/nvim nvim` to open the bundled profile. Use `:Pick files` and `:Pick grep_live` for file and text search. Gitsigns provides its own commands.
+Run `NVIM_APPNAME=pawlette/nvim nvim` to open the bundled profile. Pawlette keeps undo history across sessions and checks for external edits when Neovim gains focus or you pause in a buffer. It preserves unsaved buffer edits.
+
+- Use `Space f f` for files, `Space f g` to grep, `Space f b` for open buffers, and `Space f r` for recent files. Inside the picker, Ctrl+F, Ctrl+G, Ctrl+B, Ctrl+O, and Ctrl+H switch between files, grep, buffers, recent files, and help while keeping your query.
+- In Git buffers, use `Space g p` to preview a hunk, `Space g s` to stage it, `Space g r` to reset it, and `Space g b` for line blame. Use `]h` and `[h` to move between hunks.
+- With a Tree-sitter parser and text-object queries installed, use `]f` and `[f` to jump between functions or `]c` and `[c` for classes. Operators such as `yif` use the inner function as a text object.
 
 `mise run parsers` installs the JavaScript, TypeScript, TSX, Rust, TOML, Dart, YAML, and Swift Tree-sitter parsers in this profile. Parser installation needs a C compiler and network access. The status line shows `[+]` for a modified buffer.
+
+Files format on save using Prettier for JavaScript, JSX, TypeScript, TSX, and YAML, Taplo for TOML, rustfmt for Rust, `dart format` for Dart, and the Swift toolchain’s formatter for Swift. Setup installs Prettier and Taplo. Rust, Dart, and Swift format through `mise x --` from the file’s directory, so make those toolchains available in your project. If Conform cannot find a configured formatter executable, it can fall back to an attached LSP that supports formatting. Run `:ConformInfo` to see the available formatters.
 
 Neovim uses vtsls for TypeScript and JavaScript and prefers a workspace TypeScript SDK when available. For Rust, make `rust-analyzer` available in the project toolchain. For Swift, use a toolchain that provides `sourcekit-lsp` on PATH. Neovim resolves Dart through mise from the Dart project root.
 

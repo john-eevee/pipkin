@@ -1,3 +1,5 @@
+vim.g.mapleader = " "
+
 vim.opt.number = true
 vim.opt.signcolumn = "yes"
 vim.opt.laststatus = 3
@@ -5,6 +7,16 @@ vim.opt.statusline = "%f %m%r%= %l,%c %P"
 vim.opt.ignorecase = true
 vim.opt.smartcase = true
 vim.opt.autocomplete = true
+vim.opt.autoread = true
+vim.opt.undofile = true
+
+vim.api.nvim_create_autocmd({ "FocusGained", "CursorHold", "CursorHoldI" }, {
+    callback = function()
+        if vim.fn.getcmdwintype() == "" and vim.fn.getcmdtype() == "" then
+            vim.cmd.checktime()
+        end
+    end,
+})
 
 vim.opt.termguicolors = true
 
@@ -15,13 +27,132 @@ vim.pack.add({
     { src = "https://github.com/lewis6991/gitsigns.nvim", version = "68ba77c0a12f4b9527fa74fb6be9a34358a88bf3" },
     { src = "https://github.com/neovim/nvim-lspconfig", version = "06aa01dd2fbc5ae0b0da17789c04d1a2c793e731" },
     { src = "https://github.com/nvim-treesitter/nvim-treesitter", version = "d3b72927d068ca6d30a7e2abf2eea660a14414a9" },
+    { src = "https://github.com/nvim-treesitter/nvim-treesitter-textobjects", version = "5c7b0263797dfd1bd6202f2b219f3b53a80b2187" },
+    { src = "https://github.com/stevearc/conform.nvim", version = "016802de402556da54c36bd7359b441266b01cdd" },
 }, { confirm = false })
 
 vim.cmd.colorscheme("catppuccin-mocha")
 
-require("mini.pick").setup()
-require("mini.extra").setup()
-require("gitsigns").setup()
+local pick = require("mini.pick")
+local extra = require("mini.extra")
+pick.setup()
+extra.setup()
+
+local pickers = {
+    files = pick.builtin.files,
+    grep = pick.builtin.grep_live,
+    buffers = pick.builtin.buffers,
+    recent = extra.pickers.oldfiles,
+    help = pick.builtin.help,
+}
+
+-- Reopen on the selected source, carrying over the query and original project.
+local function find_anything(source)
+    local query
+    local cwd = vim.fn.getcwd()
+    local mappings = {
+        scroll_down = "<PageDown>",
+        scroll_up = "<PageUp>",
+        move_start = "",
+        scroll_left = "",
+    }
+    for key, target in pairs({
+        ["<C-f>"] = "files", ["<C-g>"] = "grep", ["<C-b>"] = "buffers",
+        ["<C-o>"] = "recent", ["<C-h>"] = "help",
+    }) do
+        mappings[target] = {
+            char = key,
+            func = function()
+                source, query = target, pick.get_picker_query()
+                return true
+            end,
+        }
+    end
+    while source do
+        local current = source
+        source = nil
+        if query then
+            local previous = query
+            vim.api.nvim_create_autocmd("User", {
+                pattern = "MiniPickStart",
+                once = true,
+                callback = function() pick.set_picker_query(previous) end,
+            })
+        end
+        pickers[current](nil, { mappings = mappings, source = { cwd = cwd } })
+    end
+end
+
+for suffix, source in pairs({ f = "files", g = "grep", b = "buffers", r = "recent" }) do
+    vim.keymap.set("n", "<leader>f" .. suffix, function() find_anything(source) end,
+        { desc = "Find " .. source })
+end
+
+local gitsigns = require("gitsigns")
+gitsigns.setup({
+    on_attach = function(buffer)
+        for suffix, action in pairs({
+            s = "stage_hunk", r = "reset_hunk", b = "blame_line", p = "preview_hunk",
+        }) do
+            vim.keymap.set("n", "<leader>g" .. suffix, gitsigns[action],
+                { buffer = buffer, desc = "Git " .. action:gsub("_", " ") })
+        end
+        vim.keymap.set("n", "]h", function() gitsigns.nav_hunk("next") end,
+            { buffer = buffer, desc = "Next Git hunk" })
+        vim.keymap.set("n", "[h", function() gitsigns.nav_hunk("prev") end,
+            { buffer = buffer, desc = "Previous Git hunk" })
+    end,
+})
+
+require("nvim-treesitter-textobjects").setup({ move = { set_jumps = true } })
+local select_object = require("nvim-treesitter-textobjects.select").select_textobject
+local move_object = require("nvim-treesitter-textobjects.move")
+for key, object in pairs({ f = "function", c = "class" }) do
+    for prefix, scope in pairs({ a = "outer", i = "inner" }) do
+        vim.keymap.set({ "x", "o" }, prefix .. key, function()
+            select_object("@" .. object .. "." .. scope, "textobjects")
+        end, { desc = object .. " (" .. scope .. ")" })
+    end
+    vim.keymap.set({ "n", "x", "o" }, "]" .. key, function()
+        move_object.goto_next_start("@" .. object .. ".outer", "textobjects")
+    end, { desc = "Next " .. object })
+    vim.keymap.set({ "n", "x", "o" }, "[" .. key, function()
+        move_object.goto_previous_start("@" .. object .. ".outer", "textobjects")
+    end, { desc = "Previous " .. object })
+end
+
+local formatters = {
+    javascript = { "prettier" },
+    javascriptreact = { "prettier" },
+    typescript = { "prettier" },
+    typescriptreact = { "prettier" },
+    yaml = { "prettier" },
+    toml = { "taplo" },
+    rust = { "rustfmt" },
+    dart = { "dart_format" },
+    swift = { "swift" },
+}
+local function via_mise(command)
+    return {
+        command = "mise",
+        prepend_args = { "x", "--", command },
+        cwd = function(_, ctx) return ctx.dirname end,
+    }
+end
+
+require("conform").setup({
+    formatters_by_ft = formatters,
+    formatters = {
+        rustfmt = via_mise("rustfmt"),
+        dart_format = via_mise("dart"),
+        swift = via_mise("swift"),
+    },
+    format_on_save = function(buf)
+        if vim.bo[buf].buftype == "" and formatters[vim.bo[buf].filetype] then
+            return { timeout_ms = 3000, lsp_format = "fallback" }
+        end
+    end,
+})
 
 local parsers = { "javascript", "typescript", "tsx", "rust", "toml", "dart", "yaml", "swift" }
 vim.api.nvim_create_user_command("PawletteInstallParsers", function()

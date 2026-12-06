@@ -82,6 +82,14 @@ local ok, err = pcall(function()
     for _, mode in ipairs({ "n", "i", "x", "c", "t" }) do
         assert(vim.fn.maparg("<M-z>", mode) == "", "Alt+Z is mapped in Neovim mode " .. mode)
     end
+    assert(vim.o.autoread and vim.o.undofile, "Reload and persistent undo must be enabled")
+    assert(vim.fn.maparg(" ff", "n") ~= "", "Missing file picker")
+    assert(vim.fn.maparg("if", "o") ~= "", "Missing function text object")
+    local formatters = require("conform").formatters_by_ft
+    for _, ft in ipairs({ "javascript", "javascriptreact", "typescript", "typescriptreact",
+                          "rust", "toml", "dart", "yaml", "swift" }) do
+        assert(formatters[ft] and #formatters[ft] > 0, "Missing formatter for " .. ft)
+    end
     vim.bo.modified = false
     assert(not vim.api.nvim_eval_statusline(vim.o.statusline, {}).str:find("%[%+%]"),
            "Clean file must not show the modified indicator")
@@ -120,18 +128,69 @@ local ok, err = pcall(function()
     vim.lsp.rpc.start = original
     assert(started, "Dart LSP must resolve the SDK at its project root")
 
+    vim.cmd.edit("format.ts")
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "const answer={value:42}" })
+    vim.cmd.write()
+    assert(vim.fn.readfile("format.ts")[1] == "const answer = { value: 42 };",
+           "Prettier must format TypeScript before saving")
+    assert(vim.wait(3000, function() return vim.fn.maparg(" gp", "n") ~= "" end),
+           "Missing Git preview mapping in a tracked buffer")
+
+    vim.cmd.edit("format.toml")
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "value=42" })
+    vim.cmd.write()
+    assert(vim.fn.readfile("format.toml")[1] == "value = 42", "Taplo must format TOML before saving")
+
+    local conform = require("conform")
+    local nested = vim.fn.getcwd() .. "/nested project"
+    vim.fn.mkdir(nested, "p")
+    for tool, formatter in pairs({ rustfmt = "rustfmt", dart = "dart_format", swift = "swift" }) do
+        local config = conform.get_formatter_config(formatter)
+        local context = { dirname = nested, filename = nested .. "/sample" }
+        local args = type(config.args) == "function" and config:args(context) or config.args
+        assert(config.command == "mise" and vim.deep_equal(vim.list_slice(args, 1, 3), { "x", "--", tool }),
+               "Formatter must run through mise x -- " .. tool)
+        assert(config:cwd(context) == nested, "Formatter must use the file directory")
+    end
+
+    local pick = require("mini.pick")
+    local observed_query
+    vim.api.nvim_create_autocmd("User", {
+        pattern = "MiniPickStart",
+        once = true,
+        callback = function()
+            vim.api.nvim_create_autocmd("User", {
+                pattern = "MiniPickStart",
+                once = true,
+                callback = function()
+                    vim.schedule(function()
+                        observed_query = table.concat(pick.get_picker_query())
+                        vim.api.nvim_input("<Esc>")
+                    end)
+                end,
+            })
+            vim.api.nvim_input("answer<C-g>")
+        end,
+    })
+    vim.fn.maparg(" ff", "n", false, true).callback()
+    assert(observed_query == "answer", "The picker must carry the query from files to grep")
+
 end)
 if not ok then
     print(err)
     vim.cmd.cquit()
 end
 """)
+        subprocess.run(["git", "init", "--quiet", base], check=True)
+        (base / "format.ts").write_text("const answer = 42;\n")
+        subprocess.run(["git", "-C", base, "add", "format.ts"], check=True)
         tools_dir = base / "bin"
         tools_dir.mkdir()
         sourcekit = tools_dir / "sourcekit-lsp"
         sourcekit.write_text("#!/bin/sh\nexit 0\n")
         sourcekit.chmod(0o755)
-        editor_env = dict(env, NVIM_APPNAME="pawlette/nvim", PATH=f"{tools_dir}:{env['PATH']}")
+        editor_env = dict(env, NVIM_APPNAME="pawlette/nvim", PATH=f"{tools_dir}:{env['PATH']}",
+                          RUSTUP_HOME=os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup")))
         subprocess.run([*mise, "nvim", "--headless", "-c", f"luafile {check_editor}", "-c", "qa!"],
                        cwd=base, env=editor_env, check=True, timeout=60)
         if os.environ.get("IDE_SMOKE_EXTRAS") == "1":
