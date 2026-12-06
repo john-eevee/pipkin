@@ -1,2 +1,22 @@
 [mgr]
 ratio = [0, 1, 0]
+
+[opener]
+edit = [
+    { for = "unix", block = true, desc = "Edit", run = '''
+if [ -z "${PAWLETTE_NVIM_SOCKET:-}" ]; then
+    exec ${EDITOR:-vi} %s
+fi
+
+if pane=$(nvim --server "$PAWLETTE_NVIM_SOCKET" --remote-expr 'getenv("ZELLIJ_PANE_ID")') &&
+    nvim --server "$PAWLETTE_NVIM_SOCKET" --remote %s; then
+    case "$pane" in
+        ''|*[!0-9]*) ;;
+        *) zellij action focus-pane-id "terminal_$pane" ;;
+    esac
+else
+    echo "Could not open the file in Pawlette's Neovim. Press Enter to return to Yazi."
+    read -r _
+fi
+''' },
+]

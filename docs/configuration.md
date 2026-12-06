@@ -35,7 +35,7 @@ editor = ["hx"]
 agent = ["codex", "resume", "--last"]
 ```
 
-Set `PAWLETTE_TOOLS_CONFIG` to the path of that TOML file when opening the workspace. Provider commands use the project directory and inherit the shell’s environment. Install any replacement executable and make it available on PATH. The four terminal panes use Zellij’s normal shell. The file browser and editor run as separate panes.
+Set `PAWLETTE_TOOLS_CONFIG` to the path of that TOML file when opening the workspace. Provider commands use the project directory and inherit the shell’s environment. Install any replacement executable and make it available on PATH. The four terminal panes use Zellij’s normal shell. An editor override can use `--listen "{nvim_socket}"` to opt into opening Yazi selections in that Neovim instance.
 
 Sessions created by older Pawlette releases can contain commands that refer to the retired `ide` launcher. Use `zellij list-sessions` and `zellij attach <name>` to find and reattach to running sessions.
 
@@ -55,7 +55,9 @@ Neovim uses vtsls for TypeScript and JavaScript and prefers a workspace TypeScri
 
 ## Yazi
 
-The bundled Yazi config gives the current directory the full width of the file pane. Setup preserves any existing `yazi.toml`. Set `ratio = [0, 1, 0]` under `[mgr]` in a custom config to use one column.
+The bundled Yazi config gives the current directory the full width of the file pane. Press Enter on a text or code file to open it in the workspace’s existing Neovim and focus that pane. Each workspace has its own socket. Outside the workspace, Yazi’s edit action uses `$EDITOR`.
+
+Setup preserves any existing `yazi.toml`. If you maintain your own config, copy the bundled `[opener]` edit entry into it to use the workspace connection. Set `ratio = [0, 1, 0]` under `[mgr]` for the single column.
 
 ## Tool themes
 

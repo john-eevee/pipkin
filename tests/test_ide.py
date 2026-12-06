@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -86,26 +87,43 @@ with open(os.environ["CALLS"], "a") as log:
 
 
 class WorkspaceTests(unittest.TestCase):
+    def read_layout(self, project, env):
+        zellij = project / "zellij"
+        zellij.write_text(f"#!{os.sys.executable}\nimport json, os, sys\n"
+                          "print(json.dumps([os.getcwd(), *sys.argv[1:]]))\n")
+        zellij.chmod(0o755)
+        env = dict(env, PATH=f"{project}:{os.environ['PATH']}")
+        result = subprocess.run([os.sys.executable, ROOT / "bin/workspace"], cwd=project,
+                                env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cwd, *args = json.loads(result.stdout)
+        self.assertEqual(cwd, str(project))
+        return args[args.index("--layout-string") + 1]
+
     def test_workspace_passes_provider_arguments_without_shell_interpretation(self):
         with tempfile.TemporaryDirectory(prefix=".pawlette-layout-", dir=ROOT) as directory:
             project = Path(directory)
             overrides = project / "providers.toml"
-            overrides.write_text('[tools]\neditor = ["/opt/My Editor/edit", "a \\"quoted\\" file", "$(false)"]\n')
-            zellij = project / "zellij"
-            zellij.write_text(f"#!{os.sys.executable}\nimport json, os, sys\n"
-                              "print(json.dumps([os.getcwd(), *sys.argv[1:]]))\n")
-            zellij.chmod(0o755)
-            env = dict(os.environ, PATH=f"{project}:{os.environ['PATH']}",
-                       PAWLETTE_TOOLS_CONFIG=str(overrides))
-            result = subprocess.run([os.sys.executable, ROOT / "bin/workspace"], cwd=project,
-                                    env=env, text=True, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            cwd, *args = json.loads(result.stdout)
-            layout = args[args.index("--layout-string") + 1]
-            self.assertEqual(cwd, str(project))
+            editor = ['/opt/My Editor/edit', 'a "quoted" file', '$(false)']
+            overrides.write_text("[tools]\neditor = " + json.dumps(editor) + "\n")
+            layout = self.read_layout(project, dict(os.environ, PAWLETTE_TOOLS_CONFIG=str(overrides)))
             self.assertIn('command="/opt/My Editor/edit"', layout)
-            self.assertIn("args " + " ".join(map(json.dumps, ['a "quoted" file', '$(false)'])), layout)
+            self.assertIn("args " + " ".join(map(json.dumps, editor[1:])), layout)
             self.assertIn('command="lazygit"', layout)
+            self.assertNotIn("PAWLETTE_NVIM_SOCKET=", layout)
+
+    def test_workspace_uses_the_same_unique_socket_for_yazi_and_neovim(self):
+        with tempfile.TemporaryDirectory(prefix=".pawlette-layout-", dir=ROOT) as directory:
+            project = Path(directory)
+            env = dict(os.environ)
+            env.pop("PAWLETTE_TOOLS_CONFIG", None)
+            pattern = r'--listen" "([^"]+)"'
+            first = self.read_layout(project, env)
+            self.assertRegex(first, pattern)
+            socket = re.search(pattern, first).group(1)
+            self.assertIn(f'"PAWLETTE_NVIM_SOCKET={socket}"', first)
+            second = self.read_layout(project, env)
+            self.assertNotIn(socket, second)
 
     def test_workspace_rejects_empty_provider_commands(self):
         with tempfile.TemporaryDirectory(prefix=".pawlette-layout-", dir=ROOT) as directory:

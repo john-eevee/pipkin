@@ -2,7 +2,9 @@
 import json
 import os
 from pathlib import Path
+import stat
 import sys
+import uuid
 
 if sys.version_info < (3, 11):
     sys.exit("workspace: Python 3.11 or newer is required.")
@@ -10,6 +12,7 @@ if sys.version_info < (3, 11):
 import tomllib
 
 CONFIG = Path(__file__).resolve().parents[1] / "config"
+NVIM_SOCKET_ARG = "{nvim_socket}"
 
 
 def load_tools():
@@ -28,6 +31,28 @@ def load_tools():
                 or not all(isinstance(arg, str) and "\0" not in arg for arg in command)
                 or not command[0].strip()):
             raise ValueError(f"tools.{role} must be a nonempty command array with an executable.")
+    return connect_editor(tools)
+
+
+def connect_editor(tools):
+    if NVIM_SOCKET_ARG not in tools["editor"]:
+        return tools
+
+    # Each invocation gets its own socket, including extra layouts in one session.
+    name = f"pawlette-{uuid.uuid4().hex}.sock"
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    directory = Path(runtime) if runtime else None
+    if (directory is None or not directory.is_absolute() or not directory.is_dir()
+            or len(os.fsencode(directory / name)) >= 104):
+        directory = Path("/tmp") / f"pawlette-{os.getuid()}"
+        directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError(f"Neovim socket directory must be private and owned by you: {directory}")
+
+    socket = str(directory / name)
+    tools["editor"] = [socket if arg == NVIM_SOCKET_ARG else arg for arg in tools["editor"]]
+    tools["files"] = ["env", f"PAWLETTE_NVIM_SOCKET={socket}", *tools["files"]]
     return tools
 
 
