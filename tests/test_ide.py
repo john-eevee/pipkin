@@ -53,6 +53,7 @@ with open(os.environ["CALLS"], "a") as log:
             "lazygit/config.yml": "lazygit/mocha.yml",
             "lazydocker/config.yml": "lazydocker/config.yml",
             "yazi/theme.toml": "yazi/theme.toml",
+            "yazi/yazi.toml": "yazi/yazi.toml",
             "btop/btop.conf": "btop/btop.conf",
             "btop/themes/catppuccin_mocha.theme": "btop/catppuccin_mocha.theme",
             "fish/themes/catppuccin-mocha.theme": "fish/catppuccin-mocha.theme",

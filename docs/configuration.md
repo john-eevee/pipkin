@@ -53,6 +53,10 @@ Files format on save using Prettier for JavaScript, JSX, TypeScript, TSX, and YA
 
 Neovim uses vtsls for TypeScript and JavaScript and prefers a workspace TypeScript SDK when available. For Rust, make `rust-analyzer` available in the project toolchain. For Swift, use a toolchain that provides `sourcekit-lsp` on PATH. Neovim resolves Dart through mise from the Dart project root.
 
+## Yazi
+
+The bundled Yazi config gives the current directory the full width of the file pane. Setup preserves any existing `yazi.toml`. Set `ratio = [0, 1, 0]` under `[mgr]` in a custom config to use one column.
+
 ## Tool themes
 
 Setup links the bundled themes for Lazygit, Lazydocker, Yazi, btop, and fish where their config paths are available. To apply the Lazygit theme over an existing configuration, run `lazygit` with `LG_CONFIG_FILE` set to a comma-separated list of your config and the checkout’s `config/lazygit/mocha.yml`.
