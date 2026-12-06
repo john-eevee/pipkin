@@ -14,35 +14,19 @@ zoxide = "0.10.0"
 btop = "1.4.8"
 
 [tasks.setup]
-description = "Install tools and link the ide command"
+description = "Install the tool bundle and link configuration"
 run = "bin/setup"
-
-[tasks.doctor]
-description = "Check the IDE installation"
-run = "bin/ide doctor"
-
-[tasks.test]
-description = "Run isolated launcher tests"
-run = "python3 -m unittest discover -s tests -v"
 
 [tasks.update]
-description = "Install the versions selected by this checkout and refresh launcher paths"
+description = "Install the pinned tools and refresh configuration links"
 run = "bin/setup"
 
-[tasks.uninstall]
-description = "Unlink the IDE launcher"
-run = "bin/uninstall"
-
-[tasks.extras]
-description = "Install optional Yazi, ATAC, sqlit and Lazydocker integrations"
-run = "bin/setup --extras"
-
-[tasks.codex]
-description = "Install the pinned optional Codex CLI"
-run = "bin/setup --codex"
+[tasks.test]
+description = "Test the configuration installer"
+run = "python3 -m unittest discover -s tests -v"
 
 [tasks.smoke]
-description = "Exercise real Zellij, mise and keyboard shortcuts in an isolated Linux PTY"
+description = "Check Zellij and Neovim with the installed configuration"
 run = "python3 tests/smoke.py"
 
 [tasks.parsers]

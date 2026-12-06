@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import json
 import os
 from pathlib import Path
 import shutil
@@ -11,113 +10,49 @@ if sys.version_info < (3, 11):
 
 import tomllib
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-
-from common import CONFIG, LAUNCHER, MANIFEST, ROOT, atomic_write, call, read_json
-
-CORE_NAMES = {"zellij": "zellij", "fzf": "fzf", "aqua:neovim/neovim": "nvim",
-              "node": "node", "npm:@vtsls/language-server": "vtsls", "tree-sitter": "tree-sitter",
-              "lazygit": "lazygit", "ripgrep": "rg", "fd": "fd", "zoxide": "zoxide",
-              "btop": "btop"}
-CORE = {CORE_NAMES[backend]: (backend, version) for backend, version in
-        tomllib.loads((ROOT / "mise.toml").read_text())["tools"].items()}
-EXTRAS = {"yazi": ("yazi", "26.9.1"), "atac": ("github:Julien-cpsn/ATAC", "0.24.0"),
-          "sqlit": ("pypi:sqlit-tui", "1.7.0"), "lazydocker": ("lazydocker", "0.25.2")}
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = ROOT / "config"
 
 
-CODEX = {"codex": ("codex", "0.172.0")}
-
-
-def link_configuration():
-    if CONFIG.is_symlink() or (CONFIG.exists() and not CONFIG.is_dir()):
-        print(f"Keeping existing configuration at {CONFIG}")
-        return
-    for relative in ("ide.toml", "zellij/config.kdl", "zellij/minimal.kdl", "nvim/init.lua"):
-        source = ROOT / "config" / relative
-        target = CONFIG / relative
-        if target.parent.is_symlink():
-            print(f"Keeping existing configuration directory at {target.parent}")
-            continue
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.symlink_to(source)
-        except FileExistsError:
-            if not target.is_symlink() or target.resolve() != source:
-                print(f"Keeping existing configuration at {target}")
+def link_config(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.symlink_to(source)
+    except FileExistsError:
+        if not target.is_symlink() or target.resolve() != source:
+            print(f"Keeping existing configuration at {target}")
 
 
 def setup():
+    if len(sys.argv) != 1:
+        raise RuntimeError("Usage: setup")
     mise = shutil.which("mise")
     if not mise:
         raise RuntimeError("Install mise before running setup.")
-    profiles = {(): CORE, ("--extras",): EXTRAS, ("--codex",): CODEX}
-    args = tuple(sys.argv[1:])
-    if args not in profiles:
-        raise RuntimeError("Usage: setup [--extras | --codex]")
-    tools = profiles[args]
-    groups = (CORE, EXTRAS) if not args else (tools,)
-    for group in groups:
-        install = [mise, "install", *(f"{backend}@{version}" for backend, version in group.values())]
-        if group is EXTRAS:
-            install = [mise, "exec", "uv@0.13.10", "--", *install]
-        call(install, cwd=ROOT)
-    tools = {name: spec for group in groups for name, spec in group.items()}
-    specs = {name: f"{backend}@{version}" for name, (backend, version) in tools.items()}
-    resolved = read_json(MANIFEST, {})
-    for name, spec in specs.items():
-        output = call([mise, "which", name, "--tool", spec], cwd=ROOT, capture=True, check=False)
-        path = Path(output.stdout.strip())
-        if output.returncode == 0 and path.is_absolute() and os.access(path, os.X_OK):
-            resolved[name] = str(path)
-        elif shutil.which(name):
-            resolved[name] = shutil.which(name)
-        else:
-            raise RuntimeError(f"Mise did not expose the {name} executable.")
-    resolved["mise"] = str(Path(mise).absolute())
-    atomic_write(MANIFEST, json.dumps(resolved, indent=2) + "\n")
-    link_configuration()
+
     xdg = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    themes = {
+    mise_config = Path(os.environ.get("MISE_CONFIG_DIR") or xdg / "mise").expanduser()
+    fragment = CONFIG / "mise/pawlette.toml"
+    tools = tomllib.loads(fragment.read_text())["tools"]
+    binaries = [f"{name}@{version}" for name, version in tools.items() if not name.startswith("pypi:")]
+    python_tools = [f"{name}@{version}" for name, version in tools.items() if name.startswith("pypi:")]
+    subprocess.run([mise, "install", *binaries], cwd=ROOT, check=True)
+    subprocess.run([mise, "exec", "uv@0.13.10", "--", mise, "install", *python_tools],
+                   cwd=ROOT, check=True)
+
+    configs = {
+        "zellij/config.kdl": "zellij/config.kdl",
+        "pawlette/nvim/init.lua": "nvim/init.lua",
+        "lazygit/config.yml": "lazygit/mocha.yml",
         "lazydocker/config.yml": "lazydocker/config.yml",
+        "yazi/theme.toml": "yazi/theme.toml",
         "btop/btop.conf": "btop/btop.conf",
         "btop/themes/catppuccin_mocha.theme": "btop/catppuccin_mocha.theme",
         "fish/themes/catppuccin-mocha.theme": "fish/catppuccin-mocha.theme",
     }
-    for target_name, source_name in themes.items():
-        target = xdg / target_name
-        source = ROOT / "config" / source_name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            target.symlink_to(source)
-        except FileExistsError:
-            if target.resolve() != source:
-                print(f"Keeping existing configuration at {target}")
-    if not args:
-        mise_config = Path(os.environ.get("MISE_CONFIG_DIR") or xdg / "mise").expanduser()
-        fragment = mise_config / "conf.d/pawlette.toml"
-        fragment.parent.mkdir(parents=True, exist_ok=True)
-        source = ROOT / "config/mise/pawlette.toml"
-        try:
-            fragment.symlink_to(source)
-        except FileExistsError:
-            if fragment.resolve() != source:
-                print(f"Keeping existing mise configuration at {fragment}")
-    yazi_config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "yazi"
-    yazi_config.mkdir(parents=True, exist_ok=True)
-    try:
-        (yazi_config / "theme.toml").symlink_to(ROOT / "config/yazi/theme.toml")
-    except FileExistsError:
-        if (yazi_config / "theme.toml").resolve() != ROOT / "config/yazi/theme.toml":
-            print(f"Keeping existing Yazi theme at {yazi_config / 'theme.toml'}")
-    directory = Path(os.environ.get("IDE_BIN_DIR") or Path.home() / ".local/bin").expanduser()
-    directory.mkdir(parents=True, exist_ok=True)
-    target = directory / "ide"
-    try:
-        target.symlink_to(LAUNCHER)
-    except FileExistsError:
-        if not target.is_symlink() or target.resolve() != LAUNCHER:
-            raise RuntimeError(f"{target} already exists. Set IDE_BIN_DIR to a different directory.")
-    print(f"Launcher: {target}. Add {directory} to PATH if needed.")
+    for target, source in configs.items():
+        link_config(CONFIG / source, xdg / target)
+    link_config(fragment, mise_config / "conf.d/pawlette.toml")
 
 
 try:

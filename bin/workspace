@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("workspace: Python 3.11 or newer is required.")
+
+import tomllib
+
+CONFIG = Path(__file__).resolve().parents[1] / "config"
+
+
+def load_tools():
+    path = CONFIG / "tools.toml"
+    tools = tomllib.loads(path.read_text(encoding="utf-8"))["tools"]
+    if override := os.environ.get("PAWLETTE_TOOLS_CONFIG"):
+        overrides = tomllib.loads(Path(override).expanduser().read_text(encoding="utf-8")).get("tools")
+        if not isinstance(overrides, dict):
+            raise ValueError("The provider override must contain a [tools] table.")
+        unknown = overrides.keys() - tools.keys()
+        if unknown:
+            raise ValueError(f"Unknown tool roles: {', '.join(sorted(unknown))}")
+        tools.update(overrides)
+    for role, command in tools.items():
+        if (not isinstance(command, list) or not command
+                or not all(isinstance(arg, str) and "\0" not in arg for arg in command)
+                or not command[0].strip()):
+            raise ValueError(f"tools.{role} must be a nonempty command array with an executable.")
+    return tools
+
+
+def command_pane(tools, role, attributes=""):
+    command, *args = (json.dumps(arg, ensure_ascii=False) for arg in tools[role])
+    pane = f"pane command={command}{attributes}"
+    if args:
+        return pane + " { args " + " ".join(args) + "; }"
+    return pane
+
+
+def layout(tools):
+    return f'''layout {{
+    default_tab_template {{
+        pane size=1 borderless=true {{ plugin location="tab-bar"; }}
+        children
+        pane size=1 borderless=true {{ plugin location="status-bar"; }}
+    }}
+    tab name="Editor" focus=true split_direction="vertical" {{
+        {command_pane(tools, "files", ' name="Files" size="20%"')}
+        {command_pane(tools, "editor", ' name="Editor" size="60%" focus=true')}
+        {command_pane(tools, "agent", ' name="Agent" size="20%"')}
+    }}
+    tab name="Terminals" split_direction="vertical" {{
+        pane {{
+            pane
+            pane
+        }}
+        pane {{
+            pane
+            pane
+        }}
+    }}
+    tab name="Git" {{
+        {command_pane(tools, "git")}
+    }}
+    tab name="Sqlit" {{
+        {command_pane(tools, "database")}
+    }}
+    tab name="HTTP" {{
+        {command_pane(tools, "http")}
+    }}
+}}
+'''
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 1:
+        sys.exit("Usage: bin/workspace (run from the project directory)")
+    try:
+        os.execvp("zellij", ["zellij", "--config", str(CONFIG / "zellij/config.kdl"),
+                             "--layout-string", layout(load_tools())])
+    except (OSError, ValueError) as error:
+        sys.exit(f"workspace: {error}")
