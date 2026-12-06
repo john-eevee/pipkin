@@ -33,7 +33,7 @@ Use a shell with mise activated so the bundled commands are on PATH. The layout 
 
 All panes start in the project directory. The Codex pane uses your normal Codex login. Change provider commands in [`config/tools.toml`](config/tools.toml) or point `PAWLETTE_TOOLS_CONFIG` to a personal override.
 
-The workspace command uses Pawlette’s Zellij configuration when starting a new session. Running it inside Zellij adds tabs to the current session.
+Press **Alt+Z** for Zellij chords, such as **Alt+Z**, **t**, **3** for Git. See the [full chord list](docs/configuration.md#zellij-key-chords). A fresh workspace loads Pawlette’s bindings. Running the command inside Zellij adds tabs to the current session and uses its bindings.
 
 Run `NVIM_APPNAME=pawlette/nvim nvim` for the bundled Neovim profile. Launch `lazygit`, `yazi`, `atac`, `sqlit`, `lazydocker`, and `btop` directly from the shell. Run project tasks with `mise run` from the project directory.
 

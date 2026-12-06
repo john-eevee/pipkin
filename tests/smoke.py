@@ -79,6 +79,9 @@ def main():
         check_editor.write_text("""
 local root = vim.uv.cwd() .. "/nested Dart project"
 local ok, err = pcall(function()
+    for _, mode in ipairs({ "n", "i", "x", "c", "t" }) do
+        assert(vim.fn.maparg("<M-z>", mode) == "", "Alt+Z is mapped in Neovim mode " .. mode)
+    end
     vim.bo.modified = false
     assert(not vim.api.nvim_eval_statusline(vim.o.statusline, {}).str:find("%[%+%]"),
            "Clean file must not show the modified indicator")
@@ -203,7 +206,8 @@ def check_zellij(env, base, *, workspace=False):
             check_workspace_panes(panes())
             print("Five-tab workspace, pane geometry, and provider startup checks passed.")
             return
-        cli("--session", session, "action", "new-tab", "--name", "Second")
+        check_key_passthrough(master, base)
+        send_chord(master, b"tn")  # tab, new
         def two_tabs():
             current = panes()
             return current if {p["tab_position"] for p in current} == {0, 1} else None
@@ -214,7 +218,10 @@ def check_zellij(env, base, *, workspace=False):
             top = [p for p in tab if p["pane_y"] == 0]
             assert len(top) == 1 and top[0]["is_plugin"] and "tab-bar" in top[0]["title"], tab
             assert all(p["pane_y"] > 0 for p in tab if not p["is_plugin"]), tab
-        print("Zellij tab bar is at the top of both tabs. Neovim profile checks passed.")
+        send_chord(master, b"pv")  # pane, vertical divider
+        wait_for(lambda: sum(p["tab_position"] == 1 and not p["is_plugin"] for p in panes()) == 2,
+                 "pane split chord")
+        print("Zellij tab bar and mnemonic chords passed. Neovim profile checks passed.")
     except Exception:
         print(repr(bytes(output[-1500:])))
         raise
@@ -225,6 +232,29 @@ def check_zellij(env, base, *, workspace=False):
         client.wait(timeout=5)
         os.close(master)
         reader.join(timeout=5)
+
+
+def send_chord(master, keys):
+    os.write(master, b"\x1bz")  # Alt+Z in xterm
+    for key in keys:
+        time.sleep(0.1)
+        os.write(master, bytes([key]))
+
+
+def check_key_passthrough(master, base):
+    capture = (
+        'import os, tty; from pathlib import Path; '
+        'tty.setraw(0); Path("input-ready").touch(); '
+        'Path("input-keys").write_bytes(b"".join(os.read(0, 1) for _ in range(3)))'
+    )
+    os.write(master, f"python3 -c '{capture}'; stty sane\r".encode())
+    wait_for((base / "input-ready").is_file, "raw input capture")
+    keys = b"\x10\x17 "  # Ctrl+P, Ctrl+W, Space
+    os.write(master, keys)
+    result = base / "input-keys"
+    wait_for(lambda: result.is_file() and result.stat().st_size == len(keys),
+             "application receiving unprefixed keys")
+    assert result.read_bytes() == keys
 
 
 def check_workspace_panes(panes):

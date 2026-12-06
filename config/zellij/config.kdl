@@ -23,3 +23,71 @@ show_setup_screen false
 session_serialization true
 serialization_interval 10
 on_force_close "detach"
+
+// Reserve Alt+Z as the leader. In Locked mode all other input goes to the pane.
+default_mode "locked"
+keybinds clear-defaults=true {
+    locked {
+        bind "Alt z" { SwitchToMode "Normal"; }
+    }
+    normal {
+        bind "p" { SwitchToMode "Pane"; }
+        bind "t" { SwitchToMode "Tab"; }
+        bind "r" { SwitchToMode "Resize"; }
+        bind "s" { SwitchToMode "Scroll"; }
+        bind "d" { SwitchToMode "Locked"; Detach; }
+    }
+    pane {
+        bind "v" { NewPane "Right"; SwitchToMode "Locked"; }
+        bind "h" { NewPane "Down"; SwitchToMode "Locked"; }
+        bind "n" { NewPane; SwitchToMode "Locked"; }
+        bind "f" { ToggleFocusFullscreen; SwitchToMode "Locked"; }
+        bind "x" { CloseFocus; SwitchToMode "Locked"; }
+        bind "Left" { MoveFocus "Left"; SwitchToMode "Locked"; }
+        bind "Right" { MoveFocus "Right"; SwitchToMode "Locked"; }
+        bind "Up" { MoveFocus "Up"; SwitchToMode "Locked"; }
+        bind "Down" { MoveFocus "Down"; SwitchToMode "Locked"; }
+    }
+    tab {
+        bind "n" { NewTab; SwitchToMode "Locked"; }
+        bind "x" { CloseTab; SwitchToMode "Locked"; }
+        bind "r" { SwitchToMode "RenameTab"; TabNameInput 0; }
+        bind "Left" { GoToPreviousTab; SwitchToMode "Locked"; }
+        bind "Right" { GoToNextTab; SwitchToMode "Locked"; }
+        bind "1" { GoToTab 1; SwitchToMode "Locked"; }
+        bind "2" { GoToTab 2; SwitchToMode "Locked"; }
+        bind "3" { GoToTab 3; SwitchToMode "Locked"; }
+        bind "4" { GoToTab 4; SwitchToMode "Locked"; }
+        bind "5" { GoToTab 5; SwitchToMode "Locked"; }
+    }
+    renametab {
+        bind "Enter" { SwitchToMode "Locked"; }
+        bind "Esc" "Alt z" { UndoRenameTab; SwitchToMode "Locked"; }
+    }
+    resize {
+        bind "Left" { Resize "Increase Left"; }
+        bind "Right" { Resize "Increase Right"; }
+        bind "Up" { Resize "Increase Up"; }
+        bind "Down" { Resize "Increase Down"; }
+        bind "Enter" { SwitchToMode "Locked"; }
+    }
+    scroll {
+        bind "s" { SwitchToMode "EnterSearch"; SearchInput 0; }
+    }
+    entersearch {
+        bind "Enter" { SwitchToMode "Search"; }
+    }
+    search {
+        bind "n" { Search "down"; }
+        bind "p" { Search "up"; }
+    }
+    shared_among "scroll" "search" {
+        bind "Up" { ScrollUp; }
+        bind "Down" { ScrollDown; }
+        bind "PageUp" { PageScrollUp; }
+        bind "PageDown" { PageScrollDown; }
+    }
+    shared_except "locked" "renametab" {
+        bind "Esc" "Alt z" { SwitchToMode "Locked"; }
+    }
+}

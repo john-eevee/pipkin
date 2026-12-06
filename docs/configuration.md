@@ -6,6 +6,24 @@
 
 Pawlette’s five-tab workspace uses Zellij’s tab bar at the top. Start it with `bin/workspace` from your project directory, using the path to the launcher in your Pawlette checkout.
 
+### Zellij key chords
+
+Press and release **Alt+Z**, then type the keys in sequence. Zellij passes other keys straight to the active pane, including Space and Neovim’s Ctrl combinations. Press **Esc** or **Alt+Z** to cancel a chord.
+
+| After Alt+Z | Action |
+| --- | --- |
+| `p v` / `p h` | Divide a pane vertically (new pane on the right) or horizontally (new pane below) |
+| `p n` / `p x` / `p f` | New pane, close pane, or toggle fullscreen |
+| `p` then an arrow | Focus the pane in that direction |
+| `t 1` through `t 5` | Jump to a workspace tab |
+| `t ←` / `t →` | Previous or next tab |
+| `t n` / `t r` / `t x` | New tab, rename tab, or close tab |
+| `r` then arrows | Resize the focused pane. Enter finishes resizing. |
+| `s` | Scroll back with arrows or Page Up and Page Down. Press `s` again to search, then `n` or `p` to jump between matches. |
+| `d` | Detach and keep the session running |
+
+A fresh session started by `bin/workspace` loads these bindings. If you add the layout to another Zellij session, it uses that session’s bindings.
+
 ### Workspace providers
 
 The layout looks up roles in `config/tools.toml`: `files`, `editor`, `agent`, `git`, `database`, and `http`. Each value is an array containing the executable and its arguments. A personal override can replace just the roles you want to change. For example:
