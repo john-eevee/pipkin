@@ -31,6 +31,7 @@ keybinds clear-defaults=true {
         bind "Alt z" { SwitchToMode "Normal"; }
     }
     normal {
+        bind "?" { SwitchToMode "Locked"; Run "pipkin" "--help" { name "Pipkin Help"; floating true; close_on_exit true; }; }
         bind "p" { SwitchToMode "Pane"; }
         bind "t" { SwitchToMode "Tab"; }
         bind "r" { SwitchToMode "Resize"; }

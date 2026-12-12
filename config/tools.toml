@@ -1,6 +1,5 @@
 [tools]
-files = ["yazi"]
-editor = ["env", "NVIM_APPNAME=pawlette/nvim", "nvim", "--listen", "{nvim_socket}"]
+editor = ["env", "NVIM_APPNAME=pawlette/nvim", "nvim"]
 agent = ["codex"]
 git = ["lazygit"]
 database = ["sqlit", "--theme", "catppuccin-mocha"]

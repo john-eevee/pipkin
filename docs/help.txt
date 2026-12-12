@@ -1,0 +1,100 @@
+PIPKIN WORKSPACE GUIDE
+=======================
+
+Open this guide anywhere in a Pipkin workspace with Alt+Z, then ?.
+Use / to search in the pager, n/N for matches, and q to close.
+From a shell, run pipkin --help.
+
+WORKSPACE AND ZELLIJ
+-------------------
+Run pipkin from the project directory. The tab bar shows the active tab.
+
+After Alt+Z:
+  t 1   Editor: Neovim and the agent
+  t 2   Terminals: four shells
+  t 3   Git: Lazygit
+  t 4   Database: sqlit
+  t 5   HTTP: ATAC
+  t Left/Right   Switch tabs
+  t n/r/x        Open, rename, or close a tab
+  p v/h          Split right/below
+  p n/f/x        Open a pane, toggle fullscreen, or close the focused pane
+  p Arrow        Focus the adjacent pane
+  r Arrow        Resize the focused pane; Enter finishes
+  s              Scroll with arrows or Page Up/Down
+  s s            Search scrollback; type a query, then Enter
+                 n/p jump to the next/previous match
+  d              Detach and keep the session running
+  ?              Open this guide
+
+Esc or Alt+Z cancels a chord. Tab rename uses Enter to confirm.
+pipkin --list         List active and restorable Zellij sessions
+pipkin --resume       Pick a session with fzf or a numbered menu
+pipkin --resume NAME  Reattach or switch directly to a session
+                         Active sessions show a pane directory when available
+pipkin --name NAME    Start a named workspace from outside Zellij
+Short forms: -l, -r [NAME], and -n NAME.
+Layouts added to another Zellij session use that session's bindings.
+
+NEOVIM
+------
+Space is the leader. Key sequences below start in Normal mode unless noted.
+
+  Space f f / f g   Find files / search file contents
+  Space f r / f b   Recent files / open buffers
+  Space e / n       Oil file browser / new empty buffer
+  Space b b         Switch to the previously used buffer
+  Space b d/D/A     Close this buffer / other buffers / all buffers
+  Alt+h / Alt+l     Previous/next buffer; [b and ]b also work
+  g; / g,           Previous/next edit location
+
+In Find Anything insert mode, Ctrl+G searches contents, Ctrl+B lists
+buffers, Ctrl+O lists recent files, Ctrl+H searches help, and Ctrl+R
+resumes the last picker. Use Enter to open a result.
+
+  i / a / v         Insert before/after cursor / select text
+  jk / jj           Leave Insert mode
+  jw                Leave Insert mode and save
+  :w / :wq / :q     Save / save and quit / quit
+  [+]               Unsaved changes in the current buffer
+  /text             Search buffer; n/N jump to matches; Esc clears highlight
+  u / Ctrl+R        Undo/redo
+  Ctrl+U / Ctrl+D   Scroll half a page
+  Visual J/K        Move selected lines down/up
+  Visual </>        Indent selection; p replaces it without changing the register
+
+With a language server attached:
+  K                 Hover documentation
+  gd / gD / gi / gr Definition / declaration / implementation / references
+  Space r n         Rename symbol
+  Space c a         Code actions; Alt+Enter also works
+  Space f           Format buffer
+  :LspInfo          Inspect language servers
+
+  Space g s/r/b/p   Stage hunk / reset hunk / blame line / preview hunk
+  ]h / [h           Next/previous Git hunk
+  Space q           Open quickfix; ]q/[q move between entries
+  Space s r         Search and replace
+  Space d b         Toggle the SQL interface
+  Space t p / t s   Toggle Typst preview / sync preview cursor in Typst files
+  Space o n/t/q/s   New note / today's note / switch note / search notes
+  Space o b/l/o     Backlinks / links / open in Obsidian
+
+Use :help {topic}, :map, :Lazy, and :checkhealth for built-in help,
+active mappings, plugin management, and diagnostics.
+
+TOOLS
+-----
+Lazygit    Open the Git tab or run lazygit. Use ? for the current panel's keys.
+sqlit      Open the Sqlit tab or run sqlit. Space h opens help.
+ATAC       Open the HTTP tab or run atac. Run atac --help for CLI options.
+Yazi       Run yazi to browse files. Use ~ for key help and q to quit.
+Lazydocker Run lazydocker with Docker available. Use ? for key help.
+btop       Run btop. Press h for help and q to quit.
+Codex      Open the agent pane or run codex. Type / for interactive commands,
+           or run codex --help from the shell.
+mise       Run mise tasks ls to list tasks and mise run TASK to run one.
+           Use mise run setup from the Pipkin checkout to install tools.
+
+Workspace providers are configured in config/tools.toml.
+See docs/configuration.md for provider overrides and tool configuration.

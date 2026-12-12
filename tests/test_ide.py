@@ -1,7 +1,7 @@
 import json
 import os
 from pathlib import Path
-import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -51,6 +51,9 @@ with open(os.environ["CALLS"], "a") as log:
         for destination, source in {
             "zellij/config.kdl": "zellij/config.kdl",
             "pawlette/nvim/init.lua": "nvim/init.lua",
+            "pawlette/nvim/lua/config/lazy.lua": "nvim/lua/config/lazy.lua",
+            "pawlette/nvim/lua/plugins/12-lang-swift.lua": "nvim/lua/plugins/12-lang-swift.lua",
+            "pawlette/nvim/bin/tinymist-preview-shim": "nvim/bin/tinymist-preview-shim",
             "lazygit/config.yml": "lazygit/mocha.yml",
             "lazydocker/config.yml": "lazydocker/config.yml",
             "yazi/theme.toml": "yazi/theme.toml",
@@ -62,22 +65,25 @@ with open(os.environ["CALLS"], "a") as log:
             target = self.config / destination
             self.assertTrue(target.is_symlink(), target)
             self.assertEqual(target.resolve(), ROOT / "config" / source)
-        executable = shutil.which("workspace", path=self.env["PATH"])
-        self.assertEqual(executable, str(self.bin / "workspace"))
-        self.assertEqual(Path(executable).resolve(), ROOT / "bin/workspace")
+        lock = self.config / "pawlette/nvim/lazy-lock.json"
+        self.assertFalse(lock.is_symlink())
+        self.assertEqual(lock.read_bytes(), (ROOT / "config/nvim/lazy-lock.json").read_bytes())
+        executable = shutil.which("pipkin", path=self.env["PATH"])
+        self.assertEqual(executable, str(self.bin / "pipkin"))
+        self.assertEqual(Path(executable).resolve(), ROOT / "bin/pipkin")
         self.assertFalse((self.bin / "ide").exists())
         self.assertFalse((self.home / "state/pawlette/tools.json").exists())
 
     def test_setup_links_workspace_in_local_bin_by_default(self):
         self.env.pop("IDE_BIN_DIR")
         self.setup_tools()
-        target = self.home / ".local/bin/workspace"
+        target = self.home / ".local/bin/pipkin"
         self.assertTrue(target.is_symlink())
-        self.assertEqual(target.resolve(), ROOT / "bin/workspace")
+        self.assertEqual(target.resolve(), ROOT / "bin/pipkin")
 
     def test_setup_preserves_existing_config_and_launcher(self):
         files = (self.config / "zellij/config.kdl", self.config / "mise/conf.d/pawlette.toml",
-                 self.bin / "workspace")
+                 self.bin / "pipkin")
         for path in files:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("existing")
@@ -93,12 +99,28 @@ class WorkspaceTests(unittest.TestCase):
                           "print(json.dumps([os.getcwd(), *sys.argv[1:]]))\n")
         zellij.chmod(0o755)
         env = dict(env, PATH=f"{project}:{os.environ['PATH']}")
-        result = subprocess.run([os.sys.executable, ROOT / "bin/workspace"], cwd=project,
+        result = subprocess.run([os.sys.executable, ROOT / "bin/pipkin"], cwd=project,
                                 env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         cwd, *args = json.loads(result.stdout)
         self.assertEqual(cwd, str(project))
         return args[args.index("--layout-string") + 1]
+
+    def test_workspace_session_commands(self):
+        with tempfile.TemporaryDirectory(prefix=".pipkin-session-", dir=ROOT) as directory:
+            project = Path(directory)
+            zellij = project / "zellij"
+            zellij.write_text("#!/bin/sh\nif [ \"$2\" = --short ]; then echo 'my project'; exit; fi\nprintf '%s\\n' \"$@\"\n")
+            zellij.chmod(0o755)
+            env = dict(os.environ, PATH=f"{project}:{os.environ['PATH']}")
+            env.pop("ZELLIJ_SESSION_NAME", None)
+            for flags, expected in (
+                (["--list"], ["list-sessions"]),
+                (["--resume", "my project"], ["attach", "my project"]),
+            ):
+                result = subprocess.check_output([ROOT / "bin/pipkin", *flags],
+                                                 cwd=project, env=env, text=True)
+                self.assertEqual(result.splitlines(), expected)
 
     def test_workspace_passes_provider_arguments_without_shell_interpretation(self):
         with tempfile.TemporaryDirectory(prefix=".pawlette-layout-", dir=ROOT) as directory:
@@ -112,25 +134,50 @@ class WorkspaceTests(unittest.TestCase):
             self.assertIn('command="lazygit"', layout)
             self.assertNotIn("PAWLETTE_NVIM_SOCKET=", layout)
 
-    def test_workspace_uses_the_same_unique_socket_for_yazi_and_neovim(self):
+    def test_workspace_editor_tab_has_no_yazi_side_panel(self):
         with tempfile.TemporaryDirectory(prefix=".pawlette-layout-", dir=ROOT) as directory:
             project = Path(directory)
             env = dict(os.environ)
             env.pop("PAWLETTE_TOOLS_CONFIG", None)
-            pattern = r'--listen" "([^"]+)"'
-            first = self.read_layout(project, env)
-            self.assertRegex(first, pattern)
-            socket = re.search(pattern, first).group(1)
-            self.assertIn(f'"PAWLETTE_NVIM_SOCKET={socket}"', first)
-            second = self.read_layout(project, env)
-            self.assertNotIn(socket, second)
+            layout = self.read_layout(project, env)
+            editor_tab = layout.split('tab name="Editor"', 1)[1].split('tab name="Terminals"', 1)[0]
+            self.assertNotIn('command="yazi"', editor_tab)
+            self.assertIn('name="Editor" size="75%" focus=true', editor_tab)
+            self.assertIn('name="Agent" size="25%"', editor_tab)
 
     def test_workspace_rejects_empty_provider_commands(self):
         with tempfile.TemporaryDirectory(prefix=".pawlette-layout-", dir=ROOT) as directory:
             overrides = Path(directory) / "providers.toml"
             overrides.write_text("[tools]\neditor = []\n")
-            result = subprocess.run([os.sys.executable, ROOT / "bin/workspace"],
+            result = subprocess.run([os.sys.executable, ROOT / "bin/pipkin"],
                                     env=dict(os.environ, PAWLETTE_TOOLS_CONFIG=str(overrides)),
                                     text=True, capture_output=True)
             self.assertEqual(result.returncode, 1)
             self.assertIn("tools.editor", result.stderr)
+
+
+class YaziOpenerTests(unittest.TestCase):
+    def test_workspace_opener_navigates_directories_and_sends_only_files(self):
+        with tempfile.TemporaryDirectory(prefix=".pawlette-yazi-", dir=ROOT) as directory:
+            project = Path(directory)
+            folder = project / "folder with spaces"
+            folder.mkdir()
+            file = project / "file's name.txt"
+            file.touch()
+            for command in ("nvim", "ya"):
+                stub = project / command
+                stub.write_text(f"#!{os.sys.executable}\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+                stub.chmod(0o755)
+            config = tomllib.loads((ROOT / "config/yazi/yazi.toml").read_text())
+            opener = config["opener"]["edit"][0]["run"]
+            env = dict(os.environ, PATH=f"{project}:{os.environ['PATH']}", PAWLETTE_NVIM_SOCKET="test.sock")
+
+            for selection, expected in (
+                ([folder], ["emit", "enter"]),
+                ([folder, file], ["--server", "test.sock", "--remote", str(file)]),
+            ):
+                with self.subTest(selection=selection):
+                    command = opener.replace("%s", shlex.join(map(str, selection)))
+                    result = subprocess.run(["sh", "-c", command], env=env, check=True,
+                                            text=True, capture_output=True)
+                    self.assertEqual(json.loads(result.stdout), expected)

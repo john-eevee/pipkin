@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import shutil
+import subprocess
+
+if sys.version_info < (3, 11):
+    sys.exit("workspace: Python 3.11 or newer is required.")
+
+import tomllib
+
+CONFIG = Path(__file__).resolve().parents[1] / "config"
+
+
+def load_tools():
+    path = CONFIG / "tools.toml"
+    tools = tomllib.loads(path.read_text(encoding="utf-8"))["tools"]
+    if override := os.environ.get("PAWLETTE_TOOLS_CONFIG"):
+        overrides = tomllib.loads(Path(override).expanduser().read_text(encoding="utf-8")).get("tools")
+        if not isinstance(overrides, dict):
+            raise ValueError("The provider override must contain a [tools] table.")
+        unknown = overrides.keys() - tools.keys()
+        if unknown:
+            raise ValueError(f"Unknown tool roles: {', '.join(sorted(unknown))}")
+        tools.update(overrides)
+    for role, command in tools.items():
+        if (not isinstance(command, list) or not command
+                or not all(isinstance(arg, str) and "\0" not in arg for arg in command)
+                or not command[0].strip()):
+            raise ValueError(f"tools.{role} must be a nonempty command array with an executable.")
+    return tools
+
+
+def command_pane(tools, role, attributes=""):
+    command, *args = (json.dumps(arg, ensure_ascii=False) for arg in tools[role])
+    pane = f"pane command={command}{attributes}"
+    if args:
+        return pane + " { args " + " ".join(args) + "; }"
+    return pane
+
+
+def layout(tools):
+    return f'''layout {{
+    default_tab_template {{
+        pane size=1 borderless=true {{ plugin location="tab-bar"; }}
+        children
+        pane size=1 borderless=true {{ plugin location="status-bar"; }}
+    }}
+    tab name="Editor" focus=true split_direction="vertical" {{
+        {command_pane(tools, "editor", ' name="Editor" size="75%" focus=true')}
+        {command_pane(tools, "agent", ' name="Agent" size="25%"')}
+    }}
+    tab name="Terminals" split_direction="vertical" {{
+        pane {{
+            pane
+            pane
+        }}
+        pane {{
+            pane
+            pane
+        }}
+    }}
+    tab name="Git" {{
+        {command_pane(tools, "git")}
+    }}
+    tab name="Sqlit" {{
+        {command_pane(tools, "database")}
+    }}
+    tab name="HTTP" {{
+        {command_pane(tools, "http")}
+    }}
+}}
+'''
+
+
+def session_directory(name):
+    try:
+        result = subprocess.run(["zellij", "--session", name, "action", "list-panes", "--json"],
+                                capture_output=True, text=True, timeout=2, check=True)
+        panes = json.loads(result.stdout)
+    except (subprocess.SubprocessError, ValueError):
+        return "Directory unavailable"
+    terminals = [pane for pane in panes if not pane["is_plugin"] and pane.get("pane_cwd")]
+    focused = next((pane for pane in terminals if pane["is_focused"]), None)
+    return (focused or terminals[0])["pane_cwd"] if terminals else "Directory unavailable"
+
+
+def pick_session(names):
+    if not names:
+        print("No Zellij sessions to resume.", file=sys.stderr)
+        return None
+    rows = [f"{i + 1}\t{name}  ·  {session_directory(name)}"
+            for i, name in enumerate(names)]
+    if shutil.which("fzf") and sys.stderr.isatty():
+        env = dict(os.environ, FZF_DEFAULT_OPTS="", FZF_DEFAULT_OPTS_FILE="")
+        result = subprocess.run(["fzf", "--prompt=Resume session > ", "--layout=reverse",
+                                 "--delimiter=\t", "--with-nth=2.."],
+                                input="\n".join(rows) + "\n", stdout=subprocess.PIPE, text=True, env=env)
+        if result.returncode in (1, 130):
+            return None
+        result.check_returncode()
+        return names[int(result.stdout.split("\t", 1)[0]) - 1]
+    if not sys.stdin.isatty():
+        raise ValueError("Use pipkin --resume NAME in a non-interactive shell.")
+    print("\n".join(rows))
+    try:
+        choice = input("Session number (Enter to cancel): ").strip()
+    except (EOFError, KeyboardInterrupt):
+        return None
+    if not choice:
+        return None
+    if not choice.isdecimal() or not 1 <= int(choice) <= len(names):
+        raise ValueError("Choose a listed session number.")
+    return names[int(choice) - 1]
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] in (["--help"], ["-h"]):
+        help_file = CONFIG.parent / "docs/help.txt"
+        if sys.stdout.isatty() and shutil.which("less"):
+            os.execlp("less", "less", str(help_file))
+        print(help_file.read_text(encoding="utf-8"), end="")
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            input("\nPress Enter to close.")
+        sys.exit(0)
+    parser = argparse.ArgumentParser(prog="pipkin")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("-l", "--list", action="store_true")
+    mode.add_argument("-r", "--resume", nargs="?", const="", metavar="SESSION")
+    mode.add_argument("-n", "--name", metavar="SESSION")
+    args = parser.parse_args()
+    current = os.environ.get("ZELLIJ_SESSION_NAME")
+    try:
+        command = ["zellij"]
+        if args.list:
+            command += ["list-sessions"]
+        elif args.resume is not None:
+            sessions = subprocess.run(["zellij", "list-sessions", "--short"],
+                                      capture_output=True, text=True)
+            names = sessions.stdout.splitlines()
+            session = args.resume or pick_session(names)
+            if session is None or current == session:
+                sys.exit(0)
+            if session.startswith("-"):
+                parser.error("Session names for --resume cannot start with a dash.")
+            if session not in names:
+                parser.error(f"Unknown Zellij session {session!r}. Run pipkin --list.")
+            if current:
+                command += ["--session", current, "action", "switch-session", session]
+            else:
+                command += ["attach", session]
+        else:
+            if args.name is not None and current:
+                parser.error("Run pipkin --name from outside Zellij.")
+            command += ["--config", str(CONFIG / "zellij/config.kdl"),
+                        "--layout-string", layout(load_tools())]
+            if args.name is not None:
+                command.append("--session=" + args.name)
+        os.execvp(command[0], command)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f"pipkin: {error}")
