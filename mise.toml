@@ -28,7 +28,3 @@ run = "python3 -m unittest discover -s tests -v"
 [tasks.smoke]
 description = "Check Zellij and Neovim with the installed configuration"
 run = "python3 tests/smoke.py"
-
-[tasks.parsers]
-description = "Install Tree-sitter parsers in the Pawlette Neovim profile"
-run = '''NVIM_APPNAME=pawlette/nvim nvim --headless -c 'lua local ok, err = pcall(vim.cmd.PawletteInstallParsers); if not ok then print(err); vim.cmd.cquit() end' -c qa'''

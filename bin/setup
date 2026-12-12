@@ -42,7 +42,6 @@ def setup():
 
     configs = {
         "zellij/config.kdl": "zellij/config.kdl",
-        "pawlette/nvim/init.lua": "nvim/init.lua",
         "lazygit/config.yml": "lazygit/mocha.yml",
         "lazydocker/config.yml": "lazydocker/config.yml",
         "yazi/theme.toml": "yazi/theme.toml",
@@ -53,6 +52,18 @@ def setup():
     }
     for target, source in configs.items():
         link_file(CONFIG / source, xdg / target)
+    nvim_source = CONFIG / "nvim"
+    nvim_target = xdg / "pawlette/nvim"
+    for source in sorted(nvim_source.rglob("*")):
+        if source.is_file() and source.name != "lazy-lock.json":
+            link_file(source, nvim_target / source.relative_to(nvim_source))
+    # Lazy updates its lockfile in the installed profile.
+    try:
+        with (nvim_target / "lazy-lock.json").open("xb") as lock:
+            lock.write((nvim_source / "lazy-lock.json").read_bytes())
+    except FileExistsError:
+        pass
+
     link_file(fragment, mise_config / "conf.d/pawlette.toml")
     bin_dir = Path(os.environ.get("IDE_BIN_DIR") or Path.home() / ".local/bin").expanduser()
     link_file(ROOT / "bin/workspace", bin_dir / "workspace")
