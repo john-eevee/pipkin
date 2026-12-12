@@ -8,8 +8,19 @@ if [ -z "${PAWLETTE_NVIM_SOCKET:-}" ]; then
     exec ${EDITOR:-vi} %s
 fi
 
+set -- %s
+for path do
+    shift
+    if [ -f "$path" ]; then
+        set -- "$@" "$path"
+    fi
+done
+if [ "$#" -eq 0 ]; then
+    exec ya emit enter
+fi
+
 if pane=$(nvim --server "$PAWLETTE_NVIM_SOCKET" --remote-expr 'getenv("ZELLIJ_PANE_ID")') &&
-    nvim --server "$PAWLETTE_NVIM_SOCKET" --remote %s; then
+    nvim --server "$PAWLETTE_NVIM_SOCKET" --remote "$@"; then
     case "$pane" in
         ''|*[!0-9]*) ;;
         *) zellij action focus-pane-id "terminal_$pane" ;;
